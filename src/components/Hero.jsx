@@ -4,7 +4,7 @@ import LazyCanvas from "../three/LazyCanvas";
 import { profile, mailHref } from "../data/content";
 
 const HeroScene = lazy(() => import("../three/HeroScene"));
-const ROLES = ["Backend", "MERN Stack", "Next.js", "Full-Stack"];
+const ROLES = ["Backend", "AI / ML", "Python", "Full-Stack"];
 const reduced = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function Letters({ text, start = 0 }) {
@@ -74,7 +74,7 @@ export default function Hero() {
           <div className="md:pt-24 md:text-right">
             <p className="text-base font-medium text-pink md:text-2xl">Developer for</p>
             <p className="h-display mt-1 text-[clamp(34px,5.4vw,72px)] text-ink/90">
-              <Swap /><span className="sr-only">Backend, MERN Stack, Next.js and Full-Stack</span>
+              <Swap /><span className="sr-only">Backend, AI / ML, Python and Full-Stack</span>
             </p>
           </div>
         </div>
