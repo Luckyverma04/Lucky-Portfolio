@@ -1,4 +1,3 @@
-
 const GH = "https://github.com/Luckyverma04";
 
 export const profile = {
@@ -64,6 +63,24 @@ export const bgv = {
 };
 
 export const projects = [
+  {
+    title: "ContextVault AI",
+    kicker: "AI / ML · RAG",
+    slug: "contextvault-ai",
+    ml: true,
+    status: "Local prototype, not deployed",
+    summary: "A local retrieval-augmented search tool for video lectures. You type a question, it finds the most relevant transcript chunks, and a local LLM tells you which video and which timestamps cover the topic.",
+    points: [
+      "Embeds the question with BGE-M3 through a local Ollama server, then ranks the stored transcript chunks by cosine similarity (scikit-learn) and keeps the top 5.",
+      "Chunk embeddings are loaded from a saved joblib file into a pandas DataFrame. Each row holds the video number, title, start and end time, and the text.",
+      "The retrieved chunks go into a grounded prompt for Llama 3.2, also served by Ollama, so the answer is generated locally with no external API.",
+      "The prompt tells the model to answer only from the retrieved chunks, give the video and its start and end timestamps, say when a topic is only partly covered, decline unrelated questions, and ask a follow-up when the query is unclear.",
+      "Each run writes the final prompt and the model's response to text files, which makes retrieval and answers easy to inspect.",
+      "Separate Python scripts handle chunk creation, video processing and reading chunks back, so each step of the workflow stays on its own.",
+    ],
+    stack: ["Python", "Ollama", "BGE-M3", "Llama 3.2", "scikit-learn", "pandas", "NumPy", "joblib"],
+    code: `${GH}/ContextVault_AI`,
+  },
   {
     title: "LORE Website",
     kicker: "Next.js site for an Android app",
@@ -136,6 +153,18 @@ export const projects = [
     ],
     stack: ["Python", "pandas", "NumPy", "scikit-learn", "PyTorch", "OpenCV", "FastAPI", "Jupyter"],
     code: `${GH}/ml-journey`,
+  },
+  {
+    title: "Ultimate Data Science",
+    kicker: "Data Science · Course practice code",
+    slug: "ultimate-data-science",
+    ml: true,
+    summary: "The practice code I wrote while working through a data science course, kept in one public repo.",
+    points: [
+      "All the practice code from the course in a single repository. Open the repo to see the topics it covers.",
+    ],
+    stack: ["Python", "Data science"],
+    code: `${GH}/ultimate-data-science`,
   },
 ];
 
