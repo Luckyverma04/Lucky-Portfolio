@@ -69,6 +69,8 @@ export default function Experience() {
           <Reveal className="mt-12">
             <p className="eyebrow mb-5">What I did</p>
             <Bullets items={job.points} />
+            <h4 className="eyebrow mt-8 mb-3"><a className="underline" href={job.scriptForge.url} target="_blank" rel="noreferrer">ScriptForge outreach engine</a></h4>
+            <Bullets items={job.scriptForge.points} />
           </Reveal>
         </div>
       </div>
