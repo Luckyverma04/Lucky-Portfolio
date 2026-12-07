@@ -8,7 +8,7 @@ export default function ProjectsPage() {
   usePageTitle("Projects");
   return (
     <Section id="projects" eyebrow="Projects" title="Things" accent="I've built" className="pt-28 md:pt-32"
-      intro={`${allProjects.length} projects: personal builds, a client trial and my ML notebooks. Open any card for the details.`}>
+      intro={`${allProjects.length} projects: explore the implementation and source code.`}>
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {allProjects.map((p, i) => <Reveal key={p.slug} delay={(i % 3) * 80}><ProjectCard p={p} /></Reveal>)}
       </div>
