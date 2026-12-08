@@ -15,7 +15,7 @@ export const mailHref = `https://mail.google.com/mail/?view=cm&fs=1&to=${profile
 
 export const about = [
   "I'm a software engineer with a B.Tech in Computer Science. Backend is what I enjoy most: shaping the data, building the API, and thinking through what happens when something goes wrong. I'm comfortable on the React side too, so I can take a feature from the database all the way to the screen.",
-  "At Trazoo Global I work on a live B2B gifting platform, mostly the lead and enquiry system the sales team uses. On my own time I built StayNearEV (EV charger map and booking), Mergx (PDF and image tools) a background-verification backend that mixes simple matching rules with BGE-M3 similarity, and most recently a Next.js website for the Lore app.",
+  "At Trazoo Global I work on a live B2B gifting platform, mostly the lead and enquiry system the sales team uses. My personal projects include Background Verification Software and ContextVault AI.",
   "I'm early in my career, so I'd rather show the code than talk it up. Every project on the Projects page links to its repo.",
 ];
 
@@ -25,13 +25,13 @@ export const education = {
 };
 
 export const skills = [
-  { group: "Backend", items: ["Node.js", "Express.js", "REST APIs", "MongoDB", "Mongoose", "JWT Authentication", "Database Design", "API Integration"] },
-  { group: "Frontend", items: ["React.js", "Next.js", "JavaScript", "HTML5", "CSS3", "Tailwind CSS", "Axios"] },
+  { group: "Backend", items: ["Node.js", "Express.js", "REST APIs", "MongoDB", "Mongoose", "JWT Authentication", "Database Design", "Redis", "BullMQ", "FastAPI"] },
+  { group: "Frontend", items: ["React.js", "Next.js", "JavaScript", "TypeScript", "CSS3", "Tailwind CSS", "Axios"] },
   { group: "Programming & CS", items: ["JavaScript", "Java", "C++", "C", "SQL", "Data Structures & Algorithms", "OOP", "DBMS"] },
   {
     group: "Machine Learning & AI",
     ml: true,
-    items: ["Python", "Machine Learning", "CNN fundamentals", "Model evaluation", "Semantic similarity", "Embeddings (BGE-M3)", "ML service integration"]
+    items: ["Python", "Machine Learning", "RAG pipelines", "Model evaluation", "Semantic similarity", "Embeddings (BGE-M3)", "ML service integration"]
   },
   { group: "Tools", items: ["Git", "GitHub", "Postman", "Vite", "Render", "Vercel"] },
 ];
@@ -51,12 +51,10 @@ export const bgv = {
     { step: "Review", detail: "A ranked shortlist. A person decides." },
   ],
   built: [
-    "Express 5 REST API on MongoDB and Mongoose: candidates, runs, search results, evidence, identity groups and reviewer logs.",
-    "Rule-based scoring where the name is a gate and company, education, location and title add support. Results come out as STRONG, POSSIBLE, REVIEW_REQUIRED, WEAK or CONFLICT, and anything left off the review list keeps a recorded reason.",
-    "BGE-M3 runs in its own Python FastAPI service. On the Node side I added caching, bounded concurrency, a circuit breaker and one retry. If the ML call fails, the result is marked UNAVAILABLE instead of scored 0, and ranking falls back to the rules.",
-    "A search provider layer with a concurrency limit, response caching and a per-run call budget. A new run reuses stored profiles and never overwrites earlier reviewer decisions.",
-    "Node tests, Python tests for the ML service, and benchmark scripts for matching precision and timing.",
-  ],
+  "Imported candidates from Google Sheets and searched 30+ platforms through Tavily and Serper. Ranked profiles using employer, education, location, and title.",
+  "Integrated BGE-M3 embeddings through FastAPI with a rule-based fallback. Retrieved public profile photos for reviewer inspection.",
+  "Protected review actions with JWT roles, recorded decisions in audit logs, and wrote automated backend tests."
+],
   caveat: "Match scores only help the reviewer decide. They don't prove who someone is, and a person makes the final call.",
   stack: ["Node.js", "Express", "MongoDB", "Mongoose", "Python", "FastAPI", "BGE-M3", "sentence-transformers", "React", "REST APIs", "Cloudinary"],
   code: `${GH}/Background_verification_software`,
@@ -64,116 +62,44 @@ export const bgv = {
 
 export const projects = [
   {
-    title: "ContextVault AI",
-    kicker: "AI / ML · RAG",
-    slug: "contextvault-ai",
-    ml: true,
-    status: "Local prototype, not deployed",
-    summary: "A local retrieval-augmented search tool for video lectures. You type a question, it finds the most relevant transcript chunks, and a local LLM tells you which video and which timestamps cover the topic.",
-    points: [
-      "Embeds the question with BGE-M3 through a local Ollama server, then ranks the stored transcript chunks by cosine similarity (scikit-learn) and keeps the top 5.",
-      "Chunk embeddings are loaded from a saved joblib file into a pandas DataFrame. Each row holds the video number, title, start and end time, and the text.",
-      "The retrieved chunks go into a grounded prompt for Llama 3.2, also served by Ollama, so the answer is generated locally with no external API.",
-      "The prompt tells the model to answer only from the retrieved chunks, give the video and its start and end timestamps, say when a topic is only partly covered, decline unrelated questions, and ask a follow-up when the query is unclear.",
-      "Each run writes the final prompt and the model's response to text files, which makes retrieval and answers easy to inspect.",
-      "Separate Python scripts handle chunk creation, video processing and reading chunks back, so each step of the workflow stays on its own.",
+    "title": "ContextVault AI",
+    "kicker": "Document and media search",
+    "slug": "contextvault-ai",
+    "ml": true,
+    "summary": "Search uploaded documents and recordings, open cited sources, and practice questions generated from the material.",
+    "points": [
+      "Built resumable uploads with chunk checkpoints and file fingerprint checks. The React client polls background processing jobs for status.",
+      "Routed RAG answers through Gemini with local Ollama fallback in automatic mode and kept the embedding provider consistent across each index.",
+      "Linked answers to PDF pages and media timestamps so users can open the source at the cited passage or moment.",
+      "Generated document-based MCQs, 3D flashcards, and viva questions with AI feedback on submitted answers."
     ],
-    stack: ["Python", "Ollama", "BGE-M3", "Llama 3.2", "scikit-learn", "pandas", "NumPy", "joblib"],
-    code: `${GH}/ContextVault_AI`,
-  },
-  {
-    title: "LORE Website",
-    kicker: "Next.js site for an Android app",
-    slug: "lore",
-    summary: "A redesign of the website for Lore: Viral Star Bano, an Android app that turns a photo into a share-ready video. Built to be fast and easy for Google and AI assistants to read.",
-    points: [
-      "Next.js 16 App Router with every page pre-rendered as static HTML, so crawlers get the full text without running JavaScript.",
-      "PageSpeed 100 on performance, accessibility, best practices and SEO for the home page on mobile and desktop. Mobile LCP 1.0 s.",
-      "JSON-LD for Organization, WebSite, MobileApplication and FAQPage, with the FAQ schema matching the visible text word for word.",
-      "3D phone preview in React Three Fiber, loaded only after the first interaction, plus a 3D template wall and GSAP scroll animations.",
-      "FAQ written in English and Hinglish. All facts come from the Play Store listing, kept in one file.",
+    "stack": [
+      "React",
+      "Vite",
+      "TypeScript",
+      "Tailwind CSS",
+      "Python",
+      "FastAPI",
+      "Gemini",
+      "Ollama"
     ],
-    stack: ["Next.js", "React 19", "Tailwind CSS v4", "GSAP", "React Three Fiber", "Vercel"],
-    live: "https://lore-website-rho.vercel.app",
-    code: `${GH}/LORE_Website`,
-  },
-  {
-    title: "StayNearEV",
-    kicker: "EV charging: find, get directions, book",
-    slug: "staynearev",
-    summary: "Drivers find EV chargers on a map, get directions and book a slot. Owners list their own charger and manage the bookings. Anyone can browse; login is asked only when you book or list.",
-    points: [
-      "Map view with React Leaflet and OpenStreetMap: StayNearEV stations and public chargers (OpenStreetMap + Open Charge Map API) on one map, sorted by distance from you.",
-      "A Directions button on every charger opens the route in Google Maps. Owners drop a map pin when they list a station.",
-      "Email at every step, sent through Brevo: OTP verification, welcome, booking received, new-booking alert for the owner, confirmed or rejected, cancelled, and an admin alert on every signup.",
-      "Sign in with Google, or email with an OTP code.",
-      "Booking flow: slot overlap check (pending bookings count too), a booking-confirmed screen, Upcoming / Active / Past tabs, and a bookings view for station owners.",
-      "Profile page with booking stats and name edit. Deleting an account also removes that user's stations and bookings.",
-      "Express and MongoDB REST API with JWT, station photos on Cloudinary, and a 3D charger in the hero built with Three.js.",
-    ],
-    stack: ["React", "React Leaflet", "Three.js", "Node.js", "Express", "MongoDB", "JWT", "Google sign-in", "Brevo", "Cloudinary", "Tailwind"],
-    live: "https://staynearevfrontend.onrender.com",
-    code: `${GH}/StayNearEvFrontend`,
-    backend: `${GH}/StayNearEv`,
-  },
-  {
-    title: "Mergx",
-    kicker: "PDF and image utility",
-    slug: "mergx",
-    summary: "Merge, convert and compress PDF and image files in the browser.",
-    points: [
-      "Uploads are processed asynchronously, so a large file doesn't freeze the page.",
-      "Works across formats with a responsive layout. Deployed on Vercel.",
-    ],
-    stack: ["React", "Node.js", "File processing"],
-    live: "https://imapdf.vercel.app",
-    code: `${GH}/minor`,
-  },
-  {
-    title: "React Projects Collection",
-    kicker: "13 small apps, one repo",
-    slug: "react-projects",
-    summary: "Password generator, currency converter, background changer, theme switcher, todo list and more.",
-    points: ["My practice repo for hooks, Context API, Redux Toolkit, React Router, Tailwind and Vite."],
-    stack: ["React", "Redux Toolkit", "React Router", "Context API"],
-    code: `${GH}/React`,
-  },
-  {
-    title: "ML Journey",
-    kicker: "Learning ML in public, one notebook a day",
-    slug: "ml-journey",
-    ml: true,
-    summary: "My day-by-day machine learning notebooks, two mini projects, and a small face-matching service that grew out of them for the BGV project.",
-    points: [
-      "Data cleaning with pandas and NumPy, then linear regression on a small dataset (Mini Project 1).",
-      "Classifiers compared side by side: logistic regression, KNN, decision tree and random forest, scored with precision, recall, F1 and a confusion matrix.",
-      "Spam detector (Mini Project 2): four models trained on the same data to see which one holds up.",
-      "Scaling and pipelines in scikit-learn, then first neural networks in PyTorch (nn.Sequential on the digits dataset) and image work in OpenCV.",
-      "bgv_face_service: a FastAPI endpoint that finds the face in a reference photo and in up to 15 candidate photos (OpenCV YuNet + SFace), scores each pair, and labels it ACCEPT, HUMAN_REVIEW or REJECT. Tested with pytest.",
-    ],
-    stack: ["Python", "pandas", "NumPy", "scikit-learn", "PyTorch", "OpenCV", "FastAPI", "Jupyter"],
-    code: `${GH}/ml-journey`,
-  },
-  {
-    title: "Ultimate Data Science",
-    kicker: "Data Science · Course practice code",
-    slug: "ultimate-data-science",
-    ml: true,
-    summary: "The practice code I wrote while working through a data science course, kept in one public repo.",
-    points: [
-      "All the practice code from the course in a single repository. Open the repo to see the topics it covers.",
-    ],
-    stack: ["Python", "Data science"],
-    code: `${GH}/ultimate-data-science`,
-  },
+    "code": "https://github.com/Luckyverma04/ContextVault_AI"
+  }
 ];
 
 export const job = {
   slug: "trazoo",
-  role: "Web Developer",
+  role: "Full Stack Engineer (Full-time)",
   company: "Trazoo Global LLP",
-  period: "September 2025 – Present",
+  period: "Jan 2025 - Present",
   about: "A B2B corporate gifting and merchandise platform (trazooglobal.com).",
+  scriptForge: {
+  "url": "https://scriptforge-us.onrender.com/",
+  "points": [
+    "Dispatched campaigns through BullMQ workers backed by Redis, with SMTP, Amazon SES, and REST email adapters.",
+    "Scheduled multi-step follow-ups and stopped active sequences on inbound replies. Enforced Redis send quotas, rate-limited authentication requests, and checked bounce and complaint rates with a deliverability circuit breaker."
+  ]
+},
   companyNote: "The business reports 20+ enterprise clients and 30,000+ kits shipped. Those are company figures, not my results.",
   intro:
     "The part of the platform I care most about is the lead system. Every enquiry is a possible large order, so each one needs an owner, a status and a record of what happened. I built the backend for that and the admin and associate screens that use it.",

@@ -1,10 +1,10 @@
 import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react-swc";
 
-export default defineConfig({
-  plugins: [react()],
+export default defineConfig(async ({ command }) => ({
+  plugins: command === "serve" ? [(await import("@vitejs/plugin-react-swc")).default()] : [],
+  esbuild: { jsx: "automatic" },
   build: {
     chunkSizeWarningLimit: 1200,
     rollupOptions: { output: { manualChunks: { three: ["three"] } } },
   },
-});
+}));
