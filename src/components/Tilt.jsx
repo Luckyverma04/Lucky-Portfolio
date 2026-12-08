@@ -16,8 +16,8 @@ export default function Tilt({ children, className = "", max = 7 }) {
   return (
     <div ref={ref} onMouseMove={move} onMouseLeave={leave} className={`relative h-full transition-transform duration-200 ease-out will-change-transform ${className}`} style={{ transformStyle: "preserve-3d" }}>
       {children}
-      <div className="pointer-events-none absolute inset-0 rounded-[22px] opacity-0 transition-opacity duration-300 [div:hover>&]:opacity-100"
-        style={{ background: "radial-gradient(500px circle at var(--sx) var(--sy), rgb(var(--brand) / .10), transparent 40%)" }} />
+      <div className="pointer-events-none absolute inset-0 rounded-[20px] opacity-0 transition-opacity duration-300 [div:hover>&]:opacity-100"
+        style={{ background: "radial-gradient(500px circle at var(--sx) var(--sy), rgb(var(--brand) / .08), transparent 40%)" }} />
     </div>
   );
 }

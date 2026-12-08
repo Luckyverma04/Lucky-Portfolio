@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model VisitorSession {
+  id              String             @id @default(cuid())
+  sessionId       String             @unique
+  visitorHash     String
+  ipHash          String?
+  entryTime       DateTime           @default(now())
+  lastSeenAt      DateTime           @default(now())
+  totalDurationMs Int                @default(0)
+  entryPath       String
+  exitPath        String?
+  referrer        String?
+  utmSource       String?
+  utmMedium       String?
+  utmCampaign     String?
+  deviceType      String?
+  os              String?
+  browser         String?
+  screenWidth     Int?
+  screenHeight    Int?
+  country         String?
+  city            String?
+  userAgent       String?
+  pageViews       PageView[]
+  interactions    InteractionEvent[]
+  contactMessages ContactMessage[]
+
+  @@index([visitorHash])
+  @@index([entryTime])
+  @@map("visitor_sessions")
+}
+
+model PageView {
+  id            String         @id
+  sessionId     String
+  path          String
+  title         String?
+  enteredAt     DateTime       @default(now())
+  leftAt        DateTime?
+  durationMs    Int            @default(0)
+  sequenceIndex Int            @default(0)
+  session       VisitorSession @relation(fields: [sessionId], references: [sessionId], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([path])
+  @@index([enteredAt])
+  @@map("page_views")
+}
+
+model InteractionEvent {
+  id        String         @id @default(cuid())
+  sessionId String
+  type      String
+  target    String
+  path      String
+  metadata  Json?
+  createdAt DateTime       @default(now())
+  session   VisitorSession @relation(fields: [sessionId], references: [sessionId], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([type, target])
+  @@index([createdAt])
+  @@map("interaction_events")
+}
+
+model ContactMessage {
+  id          String          @id @default(cuid())
+  sessionId   String?
+  visitorHash String?
+  name        String
+  email       String
+  inquiryType String?
+  message     String
+  sourcePath  String          @default("/contact")
+  status      String          @default("new")
+  isOwnerTest Boolean         @default(false)
+  ipHash      String?
+  userAgent   String?
+  deviceType  String?
+  os          String?
+  browser     String?
+  country     String?
+  city        String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  session     VisitorSession? @relation(fields: [sessionId], references: [sessionId], onDelete: SetNull)
+
+  @@index([status])
+  @@index([isOwnerTest])
+  @@index([createdAt])
+  @@index([sessionId])
+  @@map("contact_messages")
+}
