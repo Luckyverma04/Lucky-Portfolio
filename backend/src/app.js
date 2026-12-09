@@ -1,9 +1,9 @@
 import "./env.js";
+import path from "node:path";
 import express from "express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import cors from "cors";
-import csrf from "csurf";
 import { getDb } from "./db.js";
 import {
   ADMIN_COOKIE,
@@ -18,129 +18,71 @@ import {
 } from "./auth.js";
 import { extractClientIp, extractGeo, hashIdentifier, parseUserAgent } from "./ua.js";
 
-// Validate JWT_SECRET length at startup
+// Non-fatal startup configuration warnings (never crash public portfolio/health endpoints)
 const JWT_SECRET = process.env.JWT_SECRET;
-if (!JWT_SECRET || JWT_SECRET.length < 64) {
-  console.error("⚠️  SECURITY WARNING: JWT_SECRET must be at least 64 characters long!");
-  console.error("    Current length:", JWT_SECRET ? JWT_SECRET.length : 0);
-  if (process.env.NODE_ENV === "production") {
-    process.exit(1);
-  }
-}
-
-// Validate ADMIN_PASSWORD is set
-if (!process.env.ADMIN_PASSWORD) {
-  console.error("⚠️  SECURITY WARNING: ADMIN_PASSWORD is not configured!");
-  if (process.env.NODE_ENV === "production") {
-    process.exit(1);
-  }
-}
-
-// CORS origin allowlist - include all production URLs and env-configured origins
-const allowedOrigins = [
-  "http://localhost:5173",
-  "http://localhost:3001",
-  "https://lucky-portfolio-e8rc.onrender.com",
-  "https://lucky-portfolio-main.onrender.com",
-  "https://lucky-verma.vercel.app",
-  process.env.RENDER_EXTERNAL_URL,
-  process.env.CORS_ORIGIN,
-  process.env.ALLOWED_ORIGINS,
-].filter(Boolean);
-
-const corsOptions = {
-  origin: (origin, callback) => {
-    // Allow same-origin requests (no Origin header) and allowed origins
-    if (!origin || allowedOrigins.includes(origin)) {
-      callback(null, true);
-    } else {
-      callback(new Error("Not allowed by CORS"));
-    }
-  },
-  credentials: true,
-  methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "X-CSRF-Token"],
-};
-
-// CSRF protection (double-submit cookie pattern)
-// Skip CSRF for API endpoints that use token-based auth or are read-only
-const csrfProtection = csrf({
-  cookie: {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    maxAge: 24 * 60 * 60 * 1000,
-  },
-  ignoreMethods: ["GET", "HEAD", "OPTIONS"],
-});
-
-// Create and configure Express app with static file serving before CORS
-export function createApp(distDir) {
-  const app = express();
-  app.set("trust proxy", 1);
-
-  // Serve static files FIRST (before CORS, Helmet, etc.) so assets/SPA routes never hit CORS/auth/rate-limit
-  if (distDir) {
-    app.use(express.static(distDir, { maxAge: "1y", index: false }));
-    app.use((req, res, next) => {
-      if (req.method !== "GET" || req.path.startsWith("/api/")) return next();
-      // Don't fall back to index.html for /assets/* - return 404 for missing assets
-      if (req.path.startsWith("/assets/")) {
-        return res.status(404).send("Not Found");
-      }
-      res.sendFile(path.join(distDir, "index.html"));
-    });
-  }
-
-  // Security headers with Helmet (after static files so CSP doesn't block assets)
-  app.use(
-    helmet({
-      contentSecurityPolicy: {
-        directives: {
-          defaultSrc: ["'self'"],
-          scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
-          styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-          fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
-          imgSrc: ["'self'", "data:", "blob:"],
-          connectSrc: ["'self'", "https://api.emailjs.com"],
-          frameAncestors: ["'none'"],
-        },
-      },
-      crossOriginEmbedderPolicy: false,
-      crossOriginResourcePolicy: { policy: "cross-origin" },
-      hsts: {
-        maxAge: 31536000,
-        includeSubDomains: true,
-        preload: true,
-      },
-    })
+if (!JWT_SECRET) {
+  console.warn("⚠️  ADMIN AUTH WARNING: JWT_SECRET is not configured; admin routes will return 503.");
+} else if (JWT_SECRET.length < 32) {
+  console.warn(
+    `⚠️  SECURITY WARNING: JWT_SECRET is short (${JWT_SECRET.length} chars); recommend 32+ characters.`
   );
-
-  // CORS (after static files so same-origin asset requests don't trigger CORS)
-  app.use(cors(corsOptions));
-  // Handle preflight requests for all routes
-  app.options(/.*/, cors(corsOptions));
-
-  // Cookie parser
-  app.use(cookieParser());
-
-  // Body parsing with size limits
-  app.use(express.json({ limit: "64kb" }));
-  app.use(express.text({ type: "text/plain", limit: "64kb" }));
-
-  // CSRF protection for state-changing routes (except /api/contact which has its own honeypot)
-  // Apply CSRF to admin routes
-  app.use("/api/admin", csrfProtection);
-
-  // Add CSRF token endpoint for frontend
-  app.get("/api/csrf-token", (req, res) => {
-    res.json({ csrfToken: req.csrfToken() });
-  });
-
-  return app;
 }
 
-// Rate limiting for contact form (in-memory, document limitation)
+if (!process.env.ADMIN_PASSWORD) {
+  console.warn("⚠️  ADMIN AUTH WARNING: ADMIN_PASSWORD is not configured; admin routes will return 503.");
+}
+
+function normalizeOrigin(origin) {
+  if (!origin || typeof origin !== "string") return "";
+  return origin.trim().replace(/\/+$/, "");
+}
+
+function parseOriginList(value) {
+  if (!value || typeof value !== "string") return [];
+  return value
+    .split(",")
+    .map((entry) => normalizeOrigin(entry))
+    .filter(Boolean);
+}
+
+function buildAllowedOrigins() {
+  return new Set(
+    [
+      "http://localhost:5173",
+      "http://localhost:4173",
+      "http://localhost:3001",
+      "http://127.0.0.1:5173",
+      "http://127.0.0.1:4173",
+      "http://127.0.0.1:3001",
+      "https://lucky-portfolio-e8rc.onrender.com",
+      "https://lucky-portfolio-main.onrender.com",
+      "https://lucky-verma.vercel.app",
+      normalizeOrigin(process.env.RENDER_EXTERNAL_URL),
+      ...parseOriginList(process.env.CORS_ORIGIN),
+      ...parseOriginList(process.env.ALLOWED_ORIGINS),
+    ].filter(Boolean)
+  );
+}
+
+function isSameHostOrigin(req, normalizedOrigin) {
+  const host = req.get("x-forwarded-host") || req.get("host");
+  if (!host || !normalizedOrigin) return false;
+  try {
+    const parsed = new URL(normalizedOrigin);
+    return parsed.host.toLowerCase() === host.split(",")[0].trim().toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedOrigin(req, origin, allowedOrigins) {
+  if (!origin) return true;
+  const normalized = normalizeOrigin(origin);
+  if (!normalized) return true;
+  return allowedOrigins.has(normalized) || isSameHostOrigin(req, normalized);
+}
+
+// Rate limiting for contact form (in-memory; for multi-instance deployments use a shared store)
 const contactRateMap = new Map();
 const CONTACT_RATE_LIMIT = 5;
 const CONTACT_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
@@ -157,9 +99,6 @@ function isContactRateLimited(ipKey) {
   contactRateMap.set(ipKey, recent);
   return false;
 }
-
-// Note: In-memory rate limiting is not distributed.
-// For production with multiple instances, use Redis-backed rate limiting.
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const CONTACT_STATUSES = new Set(["new", "read", "replied", "archived"]);
@@ -194,8 +133,8 @@ function num(val) {
   return Number.isFinite(n) ? n : 0;
 }
 
-function isBotOrAdmin(path, ua) {
-  if (typeof path === "string" && path.startsWith("/admin")) return true;
+function isBotOrAdmin(reqPath, ua) {
+  if (typeof reqPath === "string" && reqPath.startsWith("/admin")) return true;
   if (/bot|crawler|spider|headless|lighthouse/i.test(ua || "")) return true;
   return false;
 }
@@ -222,6 +161,97 @@ function median(values) {
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 0 ? Math.round((sorted[mid - 1] + sorted[mid]) / 2) : sorted[mid];
 }
+
+// Create and configure Express app
+export function createApp(distDir = null) {
+  const app = express();
+  app.set("trust proxy", 1);
+
+  const allowedOrigins = buildAllowedOrigins();
+
+  // Serve built static assets BEFORE Helmet/CORS so /assets/* are always served with exact MIME types
+  // and missing /assets/* files immediately return 404 instead of falling through to SPA HTML.
+  if (distDir) {
+    app.use(express.static(distDir, { maxAge: "1y", index: false }));
+    app.use((req, res, next) => {
+      if (req.method === "GET" && req.path.startsWith("/assets/")) {
+        return res.status(404).type("text/plain").send("Not Found");
+      }
+      return next();
+    });
+  }
+
+  // Security headers with Helmet configured for Vite React, Google Fonts, EmailJS, and Three.js/R3F
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+          styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+          fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+          imgSrc: ["'self'", "data:", "blob:"],
+          connectSrc: ["'self'", "blob:", "data:", "https://api.emailjs.com"],
+          workerSrc: ["'self'", "blob:"],
+          frameAncestors: ["'none'"],
+        },
+      },
+      crossOriginEmbedderPolicy: false,
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+      hsts:
+        process.env.NODE_ENV === "production"
+          ? {
+              maxAge: 31536000,
+              includeSubDomains: true,
+              preload: true,
+            }
+          : false,
+    })
+  );
+
+  // Per-request CORS evaluation: never throw an unhandled error on disallowed origins (return origin: false cleanly)
+  const corsMiddleware = cors((req, callback) => {
+    const reqOrigin = req.headers.origin;
+    const allowed = isAllowedOrigin(req, reqOrigin, allowedOrigins);
+    callback(null, {
+      origin: allowed ? reqOrigin || true : false,
+      credentials: true,
+      methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization"],
+    });
+  });
+
+  app.use(corsMiddleware);
+  app.options(/.*/, corsMiddleware);
+
+  // Cookie parser & body parsing with size limits
+  app.use(cookieParser());
+  app.use(express.json({ limit: "64kb" }));
+  app.use(express.text({ type: "text/plain", limit: "64kb" }));
+
+  // Origin/Referer check for state-changing admin endpoints alongside httpOnly SameSite cookies
+  app.use("/api/admin", (req, res, next) => {
+    if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
+    const originHeader = req.headers.origin;
+    if (originHeader) {
+      if (!isAllowedOrigin(req, originHeader, allowedOrigins)) {
+        return res.status(403).json({ error: "Cross-origin admin request denied." });
+      }
+      return next();
+    }
+    const referer = req.headers.referer;
+    if (referer) {
+      try {
+        const refOrigin = new URL(referer).origin;
+        if (!isAllowedOrigin(req, refOrigin, allowedOrigins)) {
+          return res.status(403).json({ error: "Cross-origin admin referer denied." });
+        }
+      } catch {
+        return res.status(403).json({ error: "Invalid referer header." });
+      }
+    }
+    return next();
+  });
 
 app.get("/api/health", async (_req, res) => {
   const db = getDb();
@@ -1138,3 +1168,41 @@ app.delete("/api/admin/contacts/:id", requireAdmin, async (req, res) => {
     return res.status(500).json({ error: "Failed to delete contact message." });
   }
 });
+
+  // Unknown API endpoints return JSON 404 instead of SPA HTML
+  app.use("/api", (_req, res) => {
+    return res.status(404).json({ error: "API endpoint not found." });
+  });
+
+  // SPA fallback for client-side routes (after all API routes and /assets/* handling)
+  if (distDir) {
+    const indexHtml = path.join(distDir, "index.html");
+    app.use((req, res, next) => {
+      if (req.method !== "GET" || req.path.startsWith("/api/") || req.path === "/api") {
+        return next();
+      }
+      if (req.path.startsWith("/assets/")) {
+        return res.status(404).type("text/plain").send("Not Found");
+      }
+      return res.sendFile(indexHtml, (err) => {
+        if (err) return next(err);
+      });
+    });
+  }
+
+  // Final Express error handler so middleware/body-parser/static errors return clean JSON
+  app.use((err, req, res, _next) => {
+    if (res.headersSent) return;
+    if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
+      return res.status(400).json({ error: "Invalid JSON request body." });
+    }
+    const status = typeof err?.status === "number" && err.status >= 400 && err.status < 600 ? err.status : 500;
+    console.error(`Unhandled server error on ${req.method} ${req.path}:`, err?.message || err);
+    return res.status(status).json({ error: status >= 500 ? "Internal server error." : err.message });
+  });
+
+  return app;
+}
+
+const defaultApp = createApp(null);
+export default defaultApp;
