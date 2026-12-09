@@ -1,6 +1,9 @@
 import "./env.js";
 import express from "express";
 import cookieParser from "cookie-parser";
+import helmet from "helmet";
+import cors from "cors";
+import csrf from "csurf";
 import { getDb } from "./db.js";
 import {
   ADMIN_COOKIE,
@@ -15,23 +18,115 @@ import {
 } from "./auth.js";
 import { extractClientIp, extractGeo, hashIdentifier, parseUserAgent } from "./ua.js";
 
+// Validate JWT_SECRET length at startup
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET.length < 64) {
+  console.error("⚠️  SECURITY WARNING: JWT_SECRET must be at least 64 characters long!");
+  console.error("    Current length:", JWT_SECRET ? JWT_SECRET.length : 0);
+  if (process.env.NODE_ENV === "production") {
+    process.exit(1);
+  }
+}
+
+// Validate ADMIN_PASSWORD is set
+if (!process.env.ADMIN_PASSWORD) {
+  console.error("⚠️  SECURITY WARNING: ADMIN_PASSWORD is not configured!");
+  if (process.env.NODE_ENV === "production") {
+    process.exit(1);
+  }
+}
+
+// CORS origin allowlist
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://localhost:3001",
+  "https://lucky-portfolio-e8rc.onrender.com",
+  "https://lucky-verma.vercel.app",
+].filter(Boolean);
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error("Not allowed by CORS"));
+    }
+  },
+  credentials: true,
+  methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["Content-Type", "Authorization", "X-CSRF-Token"],
+};
+
+// CSRF protection (double-submit cookie pattern)
+// Skip CSRF for API endpoints that use token-based auth or are read-only
+const csrfProtection = csrf({
+  cookie: {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 24 * 60 * 60 * 1000,
+  },
+  ignoreMethods: ["GET", "HEAD", "OPTIONS"],
+});
+
 const app = express();
 app.set("trust proxy", 1);
+
+// Security headers with Helmet
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+        imgSrc: ["'self'", "data:", "blob:"],
+        connectSrc: ["'self'", "https://api.emailjs.com"],
+        frameAncestors: ["'none'"],
+      },
+    },
+    crossOriginEmbedderPolicy: false,
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+    hsts: {
+      maxAge: 31536000,
+      includeSubDomains: true,
+      preload: true,
+    },
+  })
+);
+
+// CORS
+app.use(cors(corsOptions));
+// Handle preflight requests for all routes
+app.options(/.*/, cors(corsOptions));
+
+// Cookie parser
 app.use(cookieParser());
+
+// Body parsing with size limits
 app.use(express.json({ limit: "64kb" }));
 app.use(express.text({ type: "text/plain", limit: "64kb" }));
 
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const CONTACT_STATUSES = new Set(["new", "read", "replied", "archived"]);
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// CSRF protection for state-changing routes (except /api/contact which has its own honeypot)
+// Apply CSRF to admin routes
+app.use("/api/admin", csrfProtection);
+
+// Add CSRF token endpoint for frontend
+app.get("/api/csrf-token", (req, res) => {
+  res.json({ csrfToken: req.csrfToken() });
+});
+
+// Rate limiting for contact form (in-memory, document limitation)
 const contactRateMap = new Map();
+const CONTACT_RATE_LIMIT = 5;
+const CONTACT_RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 
 function isContactRateLimited(ipKey) {
   if (!ipKey) return false;
   const now = Date.now();
-  const windowMs = 15 * 60 * 1000;
-  const recent = (contactRateMap.get(ipKey) || []).filter((ts) => now - ts < windowMs);
-  if (recent.length >= 5) {
+  const recent = (contactRateMap.get(ipKey) || []).filter((ts) => now - ts < CONTACT_RATE_WINDOW_MS);
+  if (recent.length >= CONTACT_RATE_LIMIT) {
     contactRateMap.set(ipKey, recent);
     return true;
   }
@@ -39,6 +134,13 @@ function isContactRateLimited(ipKey) {
   contactRateMap.set(ipKey, recent);
   return false;
 }
+
+// Note: In-memory rate limiting is not distributed.
+// For production with multiple instances, use Redis-backed rate limiting.
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const CONTACT_STATUSES = new Set(["new", "read", "replied", "archived"]);
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function parseBody(req) {
   if (typeof req.body === "string") {
