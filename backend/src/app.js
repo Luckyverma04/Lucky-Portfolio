@@ -36,16 +36,21 @@ if (!process.env.ADMIN_PASSWORD) {
   }
 }
 
-// CORS origin allowlist
+// CORS origin allowlist - include all production URLs and env-configured origins
 const allowedOrigins = [
   "http://localhost:5173",
   "http://localhost:3001",
   "https://lucky-portfolio-e8rc.onrender.com",
+  "https://lucky-portfolio-main.onrender.com",
   "https://lucky-verma.vercel.app",
+  process.env.RENDER_EXTERNAL_URL,
+  process.env.CORS_ORIGIN,
+  process.env.ALLOWED_ORIGINS,
 ].filter(Boolean);
 
 const corsOptions = {
   origin: (origin, callback) => {
+    // Allow same-origin requests (no Origin header) and allowed origins
     if (!origin || allowedOrigins.includes(origin)) {
       callback(null, true);
     } else {
@@ -69,53 +74,71 @@ const csrfProtection = csrf({
   ignoreMethods: ["GET", "HEAD", "OPTIONS"],
 });
 
-const app = express();
-app.set("trust proxy", 1);
+// Create and configure Express app with static file serving before CORS
+export function createApp(distDir) {
+  const app = express();
+  app.set("trust proxy", 1);
 
-// Security headers with Helmet
-app.use(
-  helmet({
-    contentSecurityPolicy: {
-      directives: {
-        defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
-        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-        fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
-        imgSrc: ["'self'", "data:", "blob:"],
-        connectSrc: ["'self'", "https://api.emailjs.com"],
-        frameAncestors: ["'none'"],
+  // Serve static files FIRST (before CORS, Helmet, etc.) so assets/SPA routes never hit CORS/auth/rate-limit
+  if (distDir) {
+    app.use(express.static(distDir, { maxAge: "1y", index: false }));
+    app.use((req, res, next) => {
+      if (req.method !== "GET" || req.path.startsWith("/api/")) return next();
+      // Don't fall back to index.html for /assets/* - return 404 for missing assets
+      if (req.path.startsWith("/assets/")) {
+        return res.status(404).send("Not Found");
+      }
+      res.sendFile(path.join(distDir, "index.html"));
+    });
+  }
+
+  // Security headers with Helmet (after static files so CSP doesn't block assets)
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+          styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+          fontSrc: ["'self'", "https://fonts.gstatic.com", "data:"],
+          imgSrc: ["'self'", "data:", "blob:"],
+          connectSrc: ["'self'", "https://api.emailjs.com"],
+          frameAncestors: ["'none'"],
+        },
       },
-    },
-    crossOriginEmbedderPolicy: false,
-    crossOriginResourcePolicy: { policy: "cross-origin" },
-    hsts: {
-      maxAge: 31536000,
-      includeSubDomains: true,
-      preload: true,
-    },
-  })
-);
+      crossOriginEmbedderPolicy: false,
+      crossOriginResourcePolicy: { policy: "cross-origin" },
+      hsts: {
+        maxAge: 31536000,
+        includeSubDomains: true,
+        preload: true,
+      },
+    })
+  );
 
-// CORS
-app.use(cors(corsOptions));
-// Handle preflight requests for all routes
-app.options(/.*/, cors(corsOptions));
+  // CORS (after static files so same-origin asset requests don't trigger CORS)
+  app.use(cors(corsOptions));
+  // Handle preflight requests for all routes
+  app.options(/.*/, cors(corsOptions));
 
-// Cookie parser
-app.use(cookieParser());
+  // Cookie parser
+  app.use(cookieParser());
 
-// Body parsing with size limits
-app.use(express.json({ limit: "64kb" }));
-app.use(express.text({ type: "text/plain", limit: "64kb" }));
+  // Body parsing with size limits
+  app.use(express.json({ limit: "64kb" }));
+  app.use(express.text({ type: "text/plain", limit: "64kb" }));
 
-// CSRF protection for state-changing routes (except /api/contact which has its own honeypot)
-// Apply CSRF to admin routes
-app.use("/api/admin", csrfProtection);
+  // CSRF protection for state-changing routes (except /api/contact which has its own honeypot)
+  // Apply CSRF to admin routes
+  app.use("/api/admin", csrfProtection);
 
-// Add CSRF token endpoint for frontend
-app.get("/api/csrf-token", (req, res) => {
-  res.json({ csrfToken: req.csrfToken() });
-});
+  // Add CSRF token endpoint for frontend
+  app.get("/api/csrf-token", (req, res) => {
+    res.json({ csrfToken: req.csrfToken() });
+  });
+
+  return app;
+}
 
 // Rate limiting for contact form (in-memory, document limitation)
 const contactRateMap = new Map();
@@ -1115,5 +1138,3 @@ app.delete("/api/admin/contacts/:id", requireAdmin, async (req, res) => {
     return res.status(500).json({ error: "Failed to delete contact message." });
   }
 });
-
-export default app;
