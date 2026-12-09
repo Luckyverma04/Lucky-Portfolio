@@ -13,6 +13,10 @@ if (fs.existsSync(distDir)) {
   app.use(express.static(distDir, { maxAge: "1y", index: false }));
   app.use((req, res, next) => {
     if (req.method !== "GET" || req.path.startsWith("/api/")) return next();
+    // Don't fall back to index.html for /assets/* - return 404 for missing assets
+    if (req.path.startsWith("/assets/")) {
+      return res.status(404).send("Not Found");
+    }
     res.sendFile(path.join(distDir, "index.html"));
   });
 }
