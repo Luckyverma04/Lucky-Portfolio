@@ -1,4 +1,4 @@
-import { Link, useParams } from "react-router-dom";
+﻿import { Link, useParams } from "react-router-dom";
 import Reveal from "../components/Reveal";
 import Gallery from "../components/Gallery";
 import { Stack, Links, Bullets, ML } from "../components/Shared";
@@ -22,7 +22,7 @@ export default function ProjectDetail() {
   return (
     <article className="wrap pb-20 pt-28 md:pt-32">
       <Link to="/projects" className="link-u inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
-        ← All projects
+        â† All projects
       </Link>
 
       <Reveal className="mt-8">
@@ -85,7 +85,7 @@ export default function ProjectDetail() {
           )}
           {p.caveat && (
             <div className="card p-5">
-              <p className="eyebrow !text-violet-soft">A match is not a verification</p>
+              <p className="eyebrow !text-violet-soft">{p.noteTitle}</p>
               <p className="mt-3 text-sm leading-relaxed text-muted">{p.caveat}</p>
             </div>
           )}
@@ -94,18 +94,19 @@ export default function ProjectDetail() {
 
       <nav className="mt-16 grid gap-4 border-t border-line pt-8 sm:grid-cols-2" aria-label="More projects">
         <Link to={`/projects/${prev.slug}`} className="card card-hover p-5">
-          <span className="font-mono text-xs text-muted">← Previous</span>
+          <span className="font-mono text-xs text-muted">â† Previous</span>
           <span className="mt-1.5 block font-semibold tracking-tight text-ink">
-            {prev.n} · {prev.title}
+            {prev.n} Â· {prev.title}
           </span>
         </Link>
         <Link to={`/projects/${next.slug}`} className="card card-hover p-5 text-right">
-          <span className="font-mono text-xs text-muted">Next →</span>
+          <span className="font-mono text-xs text-muted">Next â†’</span>
           <span className="mt-1.5 block font-semibold tracking-tight text-ink">
-            {next.n} · {next.title}
+            {next.n} Â· {next.title}
           </span>
         </Link>
       </nav>
     </article>
   );
 }
+

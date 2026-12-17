@@ -37,7 +37,32 @@ export const skills = [
   { group: "Tools & Cloud", items: ["Git", "GitHub", "Docker", "Cloud Run", "Cloud Tasks", "Vite", "Render", "Vercel"] },
 ];
 
+export const jobPilot = {
+  slug: "ai-jobpilot",
+  title: "AI JobPilot",
+  kicker: "Job search automation",
+  status: "Pinned",
+  summary: "AI JobPilot finds openings, scores how well they fit your profile and drafts answers to screening questions. You can preview a filled application before deciding whether to submit it.",
+  pipeline: [
+    { step: "Discover", detail: "Collect new job listings." },
+    { step: "Match", detail: "Score each role against your profile." },
+    { step: "Draft", detail: "Generate answers to screening questions." },
+    { step: "Review", detail: "Check the completed form in a private preview." },
+    { step: "Track", detail: "Follow applications through interviews." },
+  ],
+  built: [
+    "Playwright fills application forms and can pause for approval before submission.",
+    "Redis and BullMQ workers handle job syncing, scoring and drafting in the background.",
+    "A dashboard tracks applications, interview rates and recurring skill gaps over 7, 30 or 90 days.",
+  ],
+  noteTitle: "Preview without submitting",
+  caveat: "In fill-only mode, JobPilot saves a private preview and closes the browser without sending the application.",
+  stack: ["Playwright", "PostgreSQL", "Redis", "BullMQ"],
+  code: `${GH}/ai-jobpilot-saas`,
+};
+
 export const bgv = {
+  noteTitle: "A match is not a verification",
   slug: "background-verification",
   title: "Background Verification Software",
   category: "ai",
