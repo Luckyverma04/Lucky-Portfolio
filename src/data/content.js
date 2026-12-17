@@ -40,7 +40,7 @@ export const skills = [
 export const jobPilot = {
   slug: "ai-jobpilot",
   title: "AI JobPilot",
-  kicker: "Job search automation",
+  kicker: "Full-Stack · Job search automation",
   status: "Pinned",
   summary: "AI JobPilot finds openings, scores how well they fit your profile and drafts answers to screening questions. You can preview a filled application before deciding whether to submit it.",
   pipeline: [

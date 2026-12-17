@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 600" width="960" height="600">
+<title>AI JobPilot — Job matching and application review</title>
+<defs>
+<linearGradient id="bg" x2="1" y2="1"><stop stop-color="#211b47"/><stop offset=".55" stop-color="#121a32"/><stop offset="1" stop-color="#084045"/></linearGradient>
+<linearGradient id="glow"><stop stop-color="#afa0ff"/><stop offset="1" stop-color="#50efda"/></linearGradient>
+<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" stroke="#aeceff" stroke-opacity=".07" fill="none"/></pattern>
+</defs>
+<path fill="url(#bg)" d="M0 0H960V600H0Z"/><path fill="url(#grid)" d="M0 0H960V600H0Z"/>
+<g font-family="Segoe UI, sans-serif" fill="#f6f7ff">
+<path d="M249 102l74-28-24 76-16-28 24-31-32 25Z" fill="url(#glow)"/>
+<text x="342" y="133" font-size="66" font-weight="700" letter-spacing="-2">AI JobPilot</text>
+<rect x="85" y="192" width="790" height="334" rx="24" fill="#0c1122" stroke="#485373" stroke-width="2"/>
+<text x="127" y="251" font-weight="600" font-size="29">Job matches</text>
+<text x="831" y="249" text-anchor="end" fill="#90a4c4" font-size="20">Match score</text>
+<g transform="translate(114 276)"><rect width="732" height="66" rx="12" fill="#163239"/><circle cx="33" cy="33" r="8" fill="#50efda"/><text x="60" y="42" font-size="24" font-weight="600">Full-Stack Engineer</text><text x="340" y="41" font-size="20" fill="#adbed9">Ready for review</text><rect x="522" y="29" width="108" height="9" rx="4" fill="#303c53"/><rect x="522" y="29" width="104" height="9" rx="4" fill="url(#glow)"/><text x="708" y="42" text-anchor="end" font-size="23" fill="#76f2e2">96%</text></g>
+<g transform="translate(114 354)"><rect width="732" height="66" rx="12" fill="#151e34"/><circle cx="33" cy="33" r="8" fill="#b5a5ff"/><text x="60" y="42" font-size="24" font-weight="600">Backend Developer</text><text x="340" y="41" font-size="20" fill="#adbed9">Draft saved</text><rect x="522" y="29" width="108" height="9" rx="4" fill="#303c53"/><rect x="522" y="29" width="95" height="9" rx="4" fill="url(#glow)"/><text x="708" y="42" text-anchor="end" font-size="23" fill="#76f2e2">88%</text></g>
+<g transform="translate(114 432)"><rect width="732" height="66" rx="12" fill="#151e34"/><circle cx="33" cy="33" r="8" fill="#78adff"/><text x="60" y="42" font-size="24" font-weight="600">Frontend Engineer</text><text x="340" y="41" font-size="20" fill="#adbed9">Matched</text><rect x="522" y="29" width="108" height="9" rx="4" fill="#303c53"/><rect x="522" y="29" width="86" height="9" rx="4" fill="url(#glow)"/><text x="708" y="42" text-anchor="end" font-size="23" fill="#76f2e2">80%</text></g>
+</g></svg>
