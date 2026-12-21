@@ -6,7 +6,7 @@
 
 **Full-stack developer portfolio** featuring an interactive 3D WebGL spatial centerpiece, flagship systems & AI/ML case studies, PostgreSQL visitor footprint analytics, and a protected inquiries console.
 
-[Live site](https://lucky-portfolio-tau.vercel.app) · [LinkedIn](https://www.linkedin.com/in/lucky-verma-886547307/) · [GitHub](https://github.com/Luckyverma04)
+[Live site](https://lucky-portfolio-main.onrender.com) · [LinkedIn](https://www.linkedin.com/in/lucky-verma-886547307/) · [GitHub](https://github.com/Luckyverma04)
 
 ![React](https://img.shields.io/badge/React_18-20232A?logo=react&logoColor=61DAFB)
 ![Three.js](https://img.shields.io/badge/Three.js-000000?logo=threedotjs&logoColor=white)
