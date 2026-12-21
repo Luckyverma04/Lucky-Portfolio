@@ -5,6 +5,7 @@ import Cursor from "./components/Cursor";
 import Navbar from "./components/Navbar";
 import Socials from "./components/Socials";
 import Footer from "./components/Footer";
+import ErrorBoundary from "./components/ErrorBoundary";
 import Home from "./pages/Home";
 import { trackRoute } from "./lib/tracker";
 
@@ -78,8 +79,10 @@ function AppShell() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AppShell />
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <AppShell />
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }

@@ -1,0 +1,15 @@
+name = "lucky-portfolio-failover"
+main = "cloudflare-worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+PRIMARY_ORIGIN = "https://lucky-portfolio-main.onrender.com"
+FALLBACK_ORIGIN = "https://lucky-portfolio-tau.vercel.app"
+TIMEOUT_MS = "4000"
+COOLDOWN_MS = "60000"
+PREFER_CANONICAL_URL = "false"
+
+# Optional: uncomment after adding a custom domain to Cloudflare DNS
+# routes = [
+#   { pattern = "portfolio.yourdomain.com/*", zone_name = "yourdomain.com" }
+# ]

@@ -56,7 +56,11 @@ function buildAllowedOrigins() {
       "http://127.0.0.1:3001",
       "https://lucky-portfolio-e8rc.onrender.com",
       "https://lucky-portfolio-main.onrender.com",
+      "https://lucky-portfolio-tau.vercel.app",
       "https://lucky-verma.vercel.app",
+      normalizeOrigin(process.env.SITE_URL),
+      normalizeOrigin(process.env.VITE_SITE_URL),
+      process.env.VERCEL_URL ? normalizeOrigin(`https://${process.env.VERCEL_URL}`) : "",
       normalizeOrigin(process.env.RENDER_EXTERNAL_URL),
       ...parseOriginList(process.env.CORS_ORIGIN),
       ...parseOriginList(process.env.ALLOWED_ORIGINS),
@@ -209,12 +213,12 @@ export function createApp(distDir = null) {
     })
   );
 
-  // Per-request CORS evaluation: never throw an unhandled error on disallowed origins (return origin: false cleanly)
+  // Per-request CORS evaluation: never throw an unhandled error on disallowed origins and never emit wildcard credentialed CORS.
   const corsMiddleware = cors((req, callback) => {
     const reqOrigin = req.headers.origin;
-    const allowed = isAllowedOrigin(req, reqOrigin, allowedOrigins);
+    const allowed = Boolean(reqOrigin) && isAllowedOrigin(req, reqOrigin, allowedOrigins);
     callback(null, {
-      origin: allowed ? reqOrigin || true : false,
+      origin: allowed ? reqOrigin : false,
       credentials: true,
       methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
       allowedHeaders: ["Content-Type", "Authorization"],

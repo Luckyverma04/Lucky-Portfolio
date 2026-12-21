@@ -1,23 +1,31 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import usePageTitle from "../components/usePageTitle";
 import { getTrackerIds, setOwnerIgnore } from "../lib/tracker";
+import { apiClient } from "../lib/apiClient";
+import { API_CONFIG } from "../lib/config";
 
 export default function AdminLogin() {
   usePageTitle("Portal");
   const navigate = useNavigate();
+  const location = useLocation();
+  const notice = typeof location.state?.notice === "string" ? location.state.notice : "";
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/admin/me", { credentials: "include" })
-      .then((r) => r.json())
-      .then((data) => {
-        if (active && data?.authenticated) {
+    apiClient
+      .get("/api/admin/me", { credentials: "include", timeoutMs: API_CONFIG.healthTimeoutMs, retries: 0 })
+      .then((res) => {
+        if (!active) return;
+        if (res.ok && res.data?.authenticated === true) {
+          apiClient.markAdminAuthenticated();
           setOwnerIgnore(true);
           navigate("/admin/dashboard", { replace: true });
+        } else {
+          apiClient.clearAdminCache();
         }
       })
       .catch(() => {});
@@ -32,21 +40,22 @@ export default function AdminLogin() {
     setLoading(true);
     try {
       const { sessionId } = getTrackerIds();
-      const res = await fetch("/api/admin/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ password, sessionId }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data.error || "Sign in failed.");
+      const res = await apiClient.post(
+        "/api/admin/login",
+        { password, sessionId },
+        { credentials: "include", timeoutMs: API_CONFIG.timeoutMs, retries: 0 }
+      );
+      if (!res.ok || res.data?.authenticated !== true) {
+        apiClient.clearAdminCache();
+        setError(res.error || "Sign in failed.");
         setLoading(false);
         return;
       }
+      apiClient.markAdminAuthenticated(sessionId || "admin", { isNewLogin: true });
       setOwnerIgnore(true);
       navigate("/admin/dashboard", { replace: true });
     } catch {
+      apiClient.clearAdminCache();
       setError("Network error while connecting to server.");
       setLoading(false);
     }
@@ -84,6 +93,12 @@ export default function AdminLogin() {
               className="mt-2 w-full rounded-xl border border-line bg-bg/85 px-4 py-3 text-sm text-ink outline-none transition-colors placeholder:text-muted/50 focus:border-brand/70"
             />
           </label>
+
+          {notice && (
+            <p role="status" className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3.5 py-2.5 text-xs text-amber-200">
+              {notice}
+            </p>
+          )}
 
           {error && (
             <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-300">

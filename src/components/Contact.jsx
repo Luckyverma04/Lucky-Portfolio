@@ -1,10 +1,15 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import emailjs from "@emailjs/browser";
 import Reveal from "./Reveal";
 import { Section } from "./Shared";
 import { Mail, Github, Linkedin, Arrow } from "./Icons";
 import { profile, mailHref } from "../data/content";
 import { getTrackerIds, trackInteraction } from "../lib/tracker";
+import { apiClient } from "../lib/apiClient";
+import { API_CONFIG, buildGmailComposeHref, buildMailtoHref } from "../lib/config";
+
+const DRAFT_STORAGE_KEY = "lv_contact_draft_v1";
+const EMPTY_FORM = { name: "", email: "", message: "", inquiryType: "General", website: "" };
 
 const field =
   "mt-2 w-full rounded-xl border border-line bg-bg/80 px-4 py-3 text-[15px] text-ink outline-none transition-colors placeholder:text-muted/55 focus:border-brand/70";
@@ -16,9 +21,109 @@ const STARTERS = {
   "A question": "Hi Lucky, I had a question about your work: ",
 };
 
+function loadDraft() {
+  try {
+    if (typeof sessionStorage === "undefined") return EMPTY_FORM;
+    const raw = sessionStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return EMPTY_FORM;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return EMPTY_FORM;
+    return {
+      name: typeof parsed.name === "string" ? parsed.name : "",
+      email: typeof parsed.email === "string" ? parsed.email : "",
+      message: typeof parsed.message === "string" ? parsed.message : "",
+      inquiryType: typeof parsed.inquiryType === "string" ? parsed.inquiryType : "General",
+      website: "",
+    };
+  } catch {
+    return EMPTY_FORM;
+  }
+}
+
+function saveDraft(form) {
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    const hasContent = form.name.trim() || form.email.trim() || form.message.trim();
+    if (!hasContent) {
+      sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      return;
+    }
+    sessionStorage.setItem(
+      DRAFT_STORAGE_KEY,
+      JSON.stringify({
+        name: form.name,
+        email: form.email,
+        message: form.message,
+        inquiryType: form.inquiryType,
+      })
+    );
+  } catch {
+    // Ignore storage quota/privacy errors
+  }
+}
+
+function clearDraft() {
+  try {
+    if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function buildDirectEmailLinks(form) {
+  const topic = form.inquiryType && form.inquiryType !== "General" ? form.inquiryType : "Portfolio Inquiry";
+  const safeName = form.name.trim().replace(/[\r\n\0]+/g, " ") || "Portfolio Visitor";
+  const safeTopic = topic.replace(/[\r\n\0]+/g, " ");
+  const subject = `[${safeTopic}] from ${safeName}`;
+  const lines = [
+    form.message.trim() || "Hi Lucky, I'd like to get in touch.",
+    "",
+    "---",
+    `Name: ${safeName}`,
+    `Email: ${form.email.trim().replace(/[\r\n\0]+/g, " ") || "Not provided"}`,
+    `Topic: ${safeTopic}`,
+  ];
+  const body = lines.join("\n");
+  return {
+    subject,
+    body,
+    copyText: `To: ${profile.email}\nSubject: ${subject}\n\n${body}`,
+    mailtoHref: buildMailtoHref(profile.email, { subject, body }),
+    gmailHref: buildGmailComposeHref(profile.email, { subject, body }),
+  };
+}
+
 export default function Contact() {
-  const [form, setForm] = useState({ name: "", email: "", message: "", inquiryType: "General", website: "" });
-  const [status, setStatus] = useState({ type: "idle", text: "" });
+  const [form, setForm] = useState(loadDraft);
+  const [status, setStatus] = useState({ type: "idle", text: "", fallback: false });
+  const [backendOffline, setBackendOffline] = useState(() => !apiClient.getStatus().available);
+  const [copiedFallback, setCopiedFallback] = useState(false);
+  const inFlightRef = useRef(false);
+  const wasOfflineRef = useRef(backendOffline);
+
+  useEffect(() => {
+    saveDraft(form);
+  }, [form]);
+
+  useEffect(() => {
+    return apiClient.subscribeStatus((snapshot) => {
+      const offline = !snapshot.available;
+      setBackendOffline(offline);
+      if (wasOfflineRef.current && !offline) {
+        setStatus((prev) =>
+          prev.type === "error" && prev.fallback
+            ? {
+                type: "info",
+                text: "Connection restored — you can submit the form directly now.",
+                fallback: false,
+              }
+            : prev
+        );
+      }
+      wasOfflineRef.current = offline;
+    });
+  }, []);
+
   const onChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
   const start = (k) =>
@@ -30,7 +135,9 @@ export default function Contact() {
 
   const onSubmit = async (e) => {
     e.preventDefault();
-    setStatus({ type: "loading", text: "" });
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setStatus({ type: "loading", text: "", fallback: false });
 
     const { sessionId, visitorToken } = getTrackerIds();
     const payload = {
@@ -45,46 +152,85 @@ export default function Contact() {
     };
 
     try {
-      const res = await fetch("/api/contact", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+      const res = await apiClient.post("/api/contact", payload, {
+        timeoutMs: API_CONFIG.timeoutMs,
+        retries: 0,
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
+
+      const isConfirmedSuccess =
+        res.ok &&
+        res.data !== null &&
+        typeof res.data === "object" &&
+        !Array.isArray(res.data) &&
+        res.data.ok === true;
+
+      if (!isConfirmedSuccess) {
+        const unexpectedOk = res.ok && !isConfirmedSuccess;
+        const unavailable = Boolean(res.isUnavailable || res.isSuspended || unexpectedOk);
+        const msg = res.isSuspended
+          ? `Your message was not submitted because the contact service is temporarily unavailable. Your draft is saved below — please send it directly to ${profile.email}.`
+          : unavailable
+          ? `Your message was not submitted because the contact service is temporarily offline or returned an unexpected response. Your draft is saved below — please send it directly to ${profile.email}.`
+          : res.error || `Your message was not submitted. Please email me at ${profile.email}.`;
+
         setStatus({
           type: "error",
-          text: data.error || `That didn't send. Please email me at ${profile.email}.`,
+          text: msg,
+          fallback: unavailable,
         });
         return;
       }
 
-      // Optional EmailJS notification if configured in environment
+      // Optional EmailJS notification if configured in environment (never fails a confirmed save)
       const serviceId = import.meta.env.VITE_APP_EMAILJS_SERVICE_ID;
       const templateId = import.meta.env.VITE_APP_EMAILJS_TEMPLATE_ID;
       const publicKey = import.meta.env.VITE_APP_EMAILJS_PUBLIC_KEY;
-      if (serviceId && templateId && publicKey) {
-        emailjs
-          .send(
-            serviceId,
-            templateId,
-            {
-              from_name: payload.name,
-              to_name: profile.name,
-              from_email: payload.email,
-              to_email: profile.email,
-              message: `[${payload.inquiryType}] ${payload.message}`,
-            },
-            publicKey
-          )
-          .catch(() => {});
+      if (serviceId && templateId && publicKey && typeof emailjs?.send === "function") {
+        try {
+          emailjs
+            .send(
+              serviceId,
+              templateId,
+              {
+                from_name: payload.name,
+                to_name: profile.name,
+                from_email: payload.email,
+                to_email: profile.email,
+                message: `[${payload.inquiryType}] ${payload.message}`,
+              },
+              publicKey
+            )
+            .catch(() => {});
+        } catch {
+          // Optional secondary notification failure must never mask a confirmed backend save.
+        }
       }
 
-      setStatus({ type: "success", text: "Message received! I'll get back to you soon." });
-      setForm({ name: "", email: "", message: "", inquiryType: "General", website: "" });
+      clearDraft();
+      setStatus({ type: "success", text: "Message received! I'll get back to you soon.", fallback: false });
+      setForm(EMPTY_FORM);
       trackInteraction("contact_submit", "/contact", { inquiryType: payload.inquiryType });
     } catch {
-      setStatus({ type: "error", text: `Network error. Please email me at ${profile.email}.` });
+      setStatus({
+        type: "error",
+        text: `Network error. Your message is saved below — please email me at ${profile.email}.`,
+        fallback: true,
+      });
+    } finally {
+      inFlightRef.current = false;
+    }
+  };
+
+  const directLinks = buildDirectEmailLinks(form);
+  const showFallback = status.fallback || backendOffline;
+
+  const copyFallbackMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(directLinks.copyText);
+      setCopiedFallback(true);
+      setTimeout(() => setCopiedFallback(false), 1800);
+    } catch {
+      setCopiedFallback(false);
     }
   };
 
@@ -188,6 +334,35 @@ export default function Contact() {
                 {status.text}
               </p>
             </div>
+
+            {showFallback && (
+              <div
+                role="region"
+                aria-label="Direct email fallback"
+                className="rounded-xl border border-line bg-bg/75 p-4 text-sm text-muted"
+              >
+                <p className="text-ink/90">
+                  Message not submitted yet — your draft is preserved locally. Send it directly to{" "}
+                  <span className="font-mono text-brand-soft">{profile.email}</span> or copy it below.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2.5">
+                  <a href={directLinks.mailtoHref} className="btn !px-4 !py-2 text-xs">
+                    <Mail /> Open email app
+                  </a>
+                  <a
+                    href={directLinks.gmailHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn !px-4 !py-2 text-xs"
+                  >
+                    <Mail /> Open in Gmail
+                  </a>
+                  <button type="button" onClick={copyFallbackMessage} className="btn !px-4 !py-2 text-xs">
+                    {copiedFallback ? "Copied ✓" : "Copy message"}
+                  </button>
+                </div>
+              </div>
+            )}
           </form>
         </Reveal>
       </div>

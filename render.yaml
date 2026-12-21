@@ -30,3 +30,7 @@ services:
         sync: false
       - key: VITE_APP_EMAILJS_PUBLIC_KEY
         sync: false
+      - key: VITE_SITE_URL
+        value: https://lucky-portfolio-tau.vercel.app
+      - key: CORS_ORIGIN
+        value: https://lucky-portfolio-tau.vercel.app

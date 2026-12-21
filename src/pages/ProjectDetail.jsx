@@ -22,7 +22,7 @@ export default function ProjectDetail() {
   return (
     <article className="wrap pb-20 pt-28 md:pt-32">
       <Link to="/projects" className="link-u inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink">
-        â† All projects
+        ← All projects
       </Link>
 
       <Reveal className="mt-8">
@@ -94,15 +94,15 @@ export default function ProjectDetail() {
 
       <nav className="mt-16 grid gap-4 border-t border-line pt-8 sm:grid-cols-2" aria-label="More projects">
         <Link to={`/projects/${prev.slug}`} className="card card-hover p-5">
-          <span className="font-mono text-xs text-muted">â† Previous</span>
+          <span className="font-mono text-xs text-muted">← Previous</span>
           <span className="mt-1.5 block font-semibold tracking-tight text-ink">
-            {prev.n} Â· {prev.title}
+            {prev.n} · {prev.title}
           </span>
         </Link>
         <Link to={`/projects/${next.slug}`} className="card card-hover p-5 text-right">
-          <span className="font-mono text-xs text-muted">Next â†’</span>
+          <span className="font-mono text-xs text-muted">Next →</span>
           <span className="mt-1.5 block font-semibold tracking-tight text-ink">
-            {next.n} Â· {next.title}
+            {next.n} · {next.title}
           </span>
         </Link>
       </nav>

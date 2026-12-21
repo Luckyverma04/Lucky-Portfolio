@@ -48,7 +48,11 @@ function generateSitemap() {
 
   const allRoutes = [...staticRoutes, ...projectRoutes];
 
-  const baseUrl = "https://lucky-portfolio-e8rc.onrender.com"; // Will be overridden by env in production
+  const baseUrl = (
+    process.env.VITE_SITE_URL ||
+    process.env.SITE_URL ||
+    "https://lucky-portfolio-tau.vercel.app"
+  ).trim().replace(/\/+$/, "");
   
   const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

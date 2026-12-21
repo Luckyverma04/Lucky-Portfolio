@@ -1,7 +1,8 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import usePageTitle from "../components/usePageTitle";
 import { isOwnerIgnored, setOwnerIgnore } from "../lib/tracker";
+import { apiClient } from "../lib/apiClient";
 
 const RANGES = [
   ["24h", "24H"],
@@ -324,6 +325,26 @@ export default function AdminDashboard() {
   const [contactsLoading, setContactsLoading] = useState(false);
   const [contactsError, setContactsError] = useState("");
   const [copiedId, setCopiedId] = useState(null);
+  const isMountedRef = useRef(true);
+  const loggedOutRef = useRef(false);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  const clearPrivateState = useCallback(() => {
+    apiClient.clearAdminCache();
+    setData(null);
+    setContactData({
+      contacts: [],
+      counts: { total: 0, new: 0, read: 0, replied: 0, archived: 0, ownerTests: 0 },
+      unreadCount: 0,
+    });
+    setExpanded(null);
+  }, []);
 
   const hasFilters =
     Boolean(startDate || endDate || search) ||
@@ -360,31 +381,56 @@ export default function AdminDashboard() {
   }, [range, startDate, endDate, device, visitorType, country, referrer, page, search]);
 
   const loadAnalytics = useCallback(async () => {
+    if (loggedOutRef.current) return;
+    const reqEpoch = apiClient.getAuthEpoch();
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`/api/admin/analytics?${queryStr}`, {
+      const res = await apiClient.get(`/api/admin/analytics?${queryStr}`, {
         credentials: "include",
+        cacheScope: "private",
+        useCacheOnFailure: apiClient.isAdminAuthenticated(),
       });
-      if (res.status === 401) {
+      if (!isMountedRef.current || loggedOutRef.current) return;
+      if (res.staleSession) return;
+      if (res.status === 401 || res.status === 403) {
+        clearPrivateState();
         navigate("/admin/login", { replace: true });
         return;
       }
-      const json = await res.json().catch(() => ({}));
+      if (reqEpoch !== apiClient.getAuthEpoch()) return;
       if (!res.ok) {
-        setError(json.error || "Unable to load analytics.");
+        if (!apiClient.isAdminAuthenticated() && res.isUnavailable) {
+          clearPrivateState();
+          navigate("/admin/login", {
+            replace: true,
+            state: { notice: "Unable to verify admin session while the backend is offline." },
+          });
+          return;
+        }
+        setError(res.error || "Unable to load analytics.");
         setLoading(false);
         return;
       }
-      setData(json);
+      if (!res.fromCache) apiClient.markAdminAuthenticated();
+      if (res.fromCache) {
+        setError("Backend unavailable — showing cached analytics snapshot from this authenticated session.");
+      }
+      setData(res.data);
     } catch {
-      setError("Failed to connect to analytics API.");
+      if (isMountedRef.current && !loggedOutRef.current && reqEpoch === apiClient.getAuthEpoch()) {
+        setError("Failed to connect to analytics API.");
+      }
     } finally {
-      setLoading(false);
+      if (isMountedRef.current && !loggedOutRef.current) {
+        setLoading(false);
+      }
     }
-  }, [navigate, queryStr]);
+  }, [clearPrivateState, navigate, queryStr]);
 
   const loadContacts = useCallback(async () => {
+    if (loggedOutRef.current) return;
+    const reqEpoch = apiClient.getAuthEpoch();
     setContactsLoading(true);
     setContactsError("");
     try {
@@ -396,37 +442,55 @@ export default function AdminDashboard() {
       if (contactSearch.trim()) params.set("q", contactSearch.trim());
       if (includeOwnerTests) params.set("includeOwnerTests", "true");
 
-      const res = await fetch(`/api/admin/contacts?${params.toString()}`, {
+      const res = await apiClient.get(`/api/admin/contacts?${params.toString()}`, {
         credentials: "include",
+        cacheScope: "private",
+        useCacheOnFailure: apiClient.isAdminAuthenticated(),
       });
-      if (res.status === 401) {
+      if (!isMountedRef.current || loggedOutRef.current) return;
+      if (res.staleSession) return;
+      if (res.status === 401 || res.status === 403) {
+        clearPrivateState();
         navigate("/admin/login", { replace: true });
         return;
       }
-      const json = await res.json().catch(() => ({}));
+      if (reqEpoch !== apiClient.getAuthEpoch()) return;
       if (!res.ok) {
-        setContactsError(json.error || "Unable to load contact inquiries.");
+        if (!apiClient.isAdminAuthenticated() && res.isUnavailable) {
+          clearPrivateState();
+          navigate("/admin/login", {
+            replace: true,
+            state: { notice: "Unable to verify admin session while the backend is offline." },
+          });
+          return;
+        }
+        setContactsError(res.error || "Unable to load contact inquiries.");
         setContactsLoading(false);
         return;
       }
-      setContactData(json);
+      if (!res.fromCache) apiClient.markAdminAuthenticated();
+      if (res.fromCache) {
+        setContactsError("Backend unavailable — showing cached inquiries snapshot from this authenticated session.");
+      }
+      setContactData(res.data);
     } catch {
-      setContactsError("Failed to connect to contacts API.");
+      if (isMountedRef.current && !loggedOutRef.current && reqEpoch === apiClient.getAuthEpoch()) {
+        setContactsError("Failed to connect to contacts API.");
+      }
     } finally {
-      setContactsLoading(false);
+      if (isMountedRef.current && !loggedOutRef.current) {
+        setContactsLoading(false);
+      }
     }
-  }, [navigate, contactStatusFilter, contactSearch, includeOwnerTests, range, startDate, endDate]);
+  }, [clearPrivateState, navigate, contactStatusFilter, contactSearch, includeOwnerTests, range, startDate, endDate]);
 
   const toggleIgnoreBrowser = async () => {
     const next = !ignoredBrowser;
     setOwnerIgnore(next);
     setIgnoredBrowser(next);
-    await fetch("/api/admin/ignore-browser", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ enabled: next }),
-    }).catch(() => {});
+    await apiClient
+      .post("/api/admin/ignore-browser", { enabled: next }, { credentials: "include", retries: 0 })
+      .catch(() => {});
   };
 
   useEffect(() => {
@@ -440,13 +504,24 @@ export default function AdminDashboard() {
   }, [loadContacts]);
 
   const logout = async () => {
-    await fetch("/api/admin/logout", { method: "POST", credentials: "include" }).catch(() => {});
-    navigate("/admin/login", { replace: true });
+    loggedOutRef.current = true;
+    clearPrivateState();
+    const res = await apiClient
+      .post("/api/admin/logout", undefined, { credentials: "include", retries: 0 })
+      .catch(() => ({ ok: false }));
+    navigate("/admin/login", {
+      replace: true,
+      state: res?.ok
+        ? undefined
+        : {
+            notice:
+              "Local admin data was cleared, but server-side logout could not be confirmed because the backend was unreachable.",
+          },
+    });
   };
 
   const deleteSession = async (sessionId) => {
-    const res = await fetch(`/api/admin/session/${encodeURIComponent(sessionId)}`, {
-      method: "DELETE",
+    const res = await apiClient.delete(`/api/admin/session/${encodeURIComponent(sessionId)}`, {
       credentials: "include",
     });
     if (res.ok) {
@@ -456,18 +531,16 @@ export default function AdminDashboard() {
   };
 
   const updateContactStatus = async (id, status) => {
-    const res = await fetch(`/api/admin/contacts/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ status }),
-    });
+    const res = await apiClient.patch(
+      `/api/admin/contacts/${encodeURIComponent(id)}`,
+      { status },
+      { credentials: "include" }
+    );
     if (res.ok) loadContacts();
   };
 
   const deleteContact = async (id) => {
-    const res = await fetch(`/api/admin/contacts/${encodeURIComponent(id)}`, {
-      method: "DELETE",
+    const res = await apiClient.delete(`/api/admin/contacts/${encodeURIComponent(id)}`, {
       credentials: "include",
     });
     if (res.ok) loadContacts();

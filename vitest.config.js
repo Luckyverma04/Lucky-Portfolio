@@ -1,17 +1,16 @@
 import { defineConfig } from "vitest/config";
-import react from "@vitejs/plugin-react-swc";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = process.cwd();
 
 export default defineConfig({
-  plugins: [react()],
+  root: rootDir,
+  esbuild: { jsx: "automatic" },
   test: {
     environment: "happy-dom",
     globals: true,
-    setupFiles: ["./vitest.setup.js"],
-    include: ["src/**/*.test.{js,jsx}", "backend/src/**/*.test.js"],
+    setupFiles: [path.resolve(rootDir, "vitest.setup.js")],
+    include: ["src/**/*.test.{js,jsx}", "backend/src/**/*.test.js", "failover/**/*.test.js"],
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],
@@ -33,8 +32,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "src"),
-      "@backend": path.resolve(__dirname, "backend/src"),
+      "@": path.resolve(rootDir, "src"),
+      "@backend": path.resolve(rootDir, "backend/src"),
     },
   },
 });

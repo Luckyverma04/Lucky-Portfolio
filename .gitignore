@@ -7,3 +7,5 @@ dist
 *.log
 .DS_Store
 coverage
+# Nested recovery copy (do not commit)
+lucky-portfolio-3d/

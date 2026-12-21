@@ -1,3 +1,6 @@
+import { API_CONFIG, buildApiUrl } from "./config";
+import { apiClient } from "./apiClient";
+
 const SESSION_KEY = "lv_sid";
 const VISITOR_KEY = "lv_vt";
 const IGNORE_STORAGE_KEY = "lv_owner_ignore";
@@ -11,6 +14,9 @@ let visibleSince = null;
 let accumulatedMs = 0;
 let heartbeatTimer = null;
 let sectionObserver = null;
+let visibilityHandler = null;
+let pagehideHandler = null;
+let clickHandler = null;
 const sectionEnter = new Map();
 
 function hasIgnoreCookie() {
@@ -109,22 +115,27 @@ function getIds() {
 
 function send(url, payload, beacon = false) {
   if (isOwnerIgnored()) return Promise.resolve();
+  // Never spam a suspended or unreachable backend with analytics requests.
+  if (!apiClient.canAttemptRequest()) return Promise.resolve();
+
+  const fullUrl = buildApiUrl(url);
   const body = JSON.stringify(payload);
   if (beacon && typeof navigator !== "undefined" && navigator.sendBeacon) {
     try {
-      const ok = navigator.sendBeacon(url, new Blob([body], { type: "application/json" }));
+      const ok = navigator.sendBeacon(fullUrl, new Blob([body], { type: "application/json" }));
       if (ok) return Promise.resolve();
     } catch {
-      // Fallback to fetch keepalive below
+      // Fallback to resilient apiClient request below
     }
   }
   if (typeof fetch !== "undefined") {
-    return fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-      keepalive: true,
-    }).catch(() => {});
+    return apiClient
+      .post(url, payload, {
+        keepalive: true,
+        timeoutMs: API_CONFIG.backgroundTimeoutMs,
+        retries: 0,
+      })
+      .catch(() => {});
   }
   return Promise.resolve();
 }
@@ -243,7 +254,7 @@ export function initTracker() {
     screenHeight: window.screen?.height || null,
   });
 
-  document.addEventListener("visibilitychange", () => {
+  visibilityHandler = () => {
     if (isOwnerIgnored()) return;
     if (document.visibilityState === "hidden") {
       flushActiveDwell(true, false);
@@ -251,17 +262,17 @@ export function initTracker() {
     } else if (currentPage) {
       visibleSince = Date.now();
     }
-  });
+  };
+  document.addEventListener("visibilitychange", visibilityHandler);
 
-  window.addEventListener("pagehide", () => {
+  pagehideHandler = () => {
     if (isOwnerIgnored()) return;
     flushActiveDwell(true, true);
     flushSectionDwells(true);
-  });
+  };
+  window.addEventListener("pagehide", pagehideHandler);
 
-  document.addEventListener(
-    "click",
-    (e) => {
+  clickHandler = (e) => {
       if (!currentPage || isOwnerIgnored() || window.location.pathname.startsWith("/admin")) return;
       const anchor = e.target?.closest?.("a");
       if (anchor) {
@@ -306,12 +317,12 @@ export function initTracker() {
           path: currentPage.path,
         });
       }
-    },
-    { passive: true }
-  );
+  };
+  document.addEventListener("click", clickHandler, { passive: true });
 
+  if (heartbeatTimer) clearInterval(heartbeatTimer);
   heartbeatTimer = window.setInterval(() => {
-    if (!isOwnerIgnored() && document.visibilityState === "visible") {
+    if (!isOwnerIgnored() && document.visibilityState === "visible" && apiClient.getStatus().available) {
       flushActiveDwell(false, false);
     }
   }, 25000);
@@ -335,7 +346,11 @@ export async function trackRoute(pathname, title = "") {
   visibleSince = document.visibilityState === "visible" ? Date.now() : null;
 
   if (sessionReadyPromise) {
-    await sessionReadyPromise;
+    // Do not block route tracking indefinitely if the initial session request is slow or sleeping.
+    await Promise.race([
+      sessionReadyPromise.catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 1200)),
+    ]);
   }
 
   send("/api/track/event", {
@@ -378,4 +393,19 @@ export function stopTracker() {
     sectionObserver.disconnect();
     sectionObserver = null;
   }
+  if (typeof document !== "undefined") {
+    if (visibilityHandler) {
+      document.removeEventListener("visibilitychange", visibilityHandler);
+      visibilityHandler = null;
+    }
+    if (clickHandler) {
+      document.removeEventListener("click", clickHandler);
+      clickHandler = null;
+    }
+  }
+  if (typeof window !== "undefined" && pagehideHandler) {
+    window.removeEventListener("pagehide", pagehideHandler);
+    pagehideHandler = null;
+  }
+  initialized = false;
 }

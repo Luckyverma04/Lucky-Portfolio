@@ -4,7 +4,7 @@ import reactPlugin from "eslint-plugin-react";
 import reactHooksPlugin from "eslint-plugin-react-hooks";
 
 export default [
-  { ignores: ["dist/", "node_modules/", "coverage/", "scripts/", "*.config.*", "*.config.js", "src/", "backend/src/"] },
+  { ignores: ["dist/", "node_modules/", "coverage/", "scripts/", "*.config.*", "*.config.js", "src/", "backend/src/", "lucky-portfolio-3d/"] },
   js.configs.recommended,
   {
     files: ["**/*.{js,jsx}"],
